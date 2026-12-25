@@ -106,7 +106,7 @@ jobs:
               --action lambda:InvokeFunction --principal "*" --invoked-via-function-url >/dev/null
           fi
           URL=$(aws lambda get-function-url-config --function-name "$FUNCTION" --query FunctionUrl --output text)
-          echo "Live demo: $URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "Live demo: $URL" | tee -a "$GITHUB_STEP_SUMMARY"
           for i in 1 2 3 4 5; do
             curl -fsS "${URL}health" && break || sleep 10
           done

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WealthPilot · SME underwriting with a human approval gate</title>
+<style>
+:root{--bg:#f6f4ef;--ink:#1d1f1e;--muted:#5d625f;--line:#dcd8cf;--card:#fffdf8;--accent:#1f5f4a;--approve:#1f7a4d;--review:#a86a10;--decline:#a33a2c;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1040px;margin:0 auto;padding:32px 20px 60px}
+header h1{font-size:30px;margin:0;letter-spacing:-.02em}header p{color:var(--muted);margin:6px 0 0;max-width:720px}
+.note{margin-top:14px;padding:10px 14px;border-left:3px solid var(--review);background:#fbf3e4;font-size:13px;color:#5a4317}
+.steps{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0;font:12px var(--mono);color:var(--muted)}
+.steps span{padding:4px 10px;border:1px solid var(--line);border-radius:99px;background:var(--card)}
+.steps span.on{border-color:var(--accent);color:var(--accent)}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px;margin-top:16px}
+h2{font-size:16px;margin:0 0 12px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+button{font:inherit;border:1px solid var(--accent);background:var(--accent);color:#fff;padding:8px 14px;border-radius:7px;cursor:pointer}
+button.ghost{background:transparent;color:var(--accent)}button:disabled{opacity:.5;cursor:wait}
+select,textarea{font:inherit;padding:7px;border:1px solid var(--line);border-radius:7px;background:#fff}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+td.num{font-family:var(--mono);text-align:right}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.flag{padding:8px 10px;border-left:3px solid var(--decline);background:#fbeeeb;margin-bottom:6px;font-size:14px}
+.ok{padding:8px 10px;border-left:3px solid var(--approve);background:#eaf5ee;font-size:14px}
+.clause{border:1px solid var(--line);border-radius:7px;padding:10px;margin-bottom:8px;font-size:13px;white-space:pre-wrap}
+.clause b{font-family:var(--mono);font-size:12px;color:var(--accent)}
+.verdict{display:inline-block;font:600 13px var(--mono);text-transform:uppercase;padding:4px 10px;border-radius:6px;color:#fff}
+.v-approve{background:var(--approve)}.v-review{background:var(--review)}.v-decline{background:var(--decline)}.v-sent_back{background:#555}
+.muted{color:var(--muted);font-size:13px}[hidden]{display:none!important}
+footer{margin-top:28px;color:var(--muted);font-size:13px}a{color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>WealthPilot</h1>
+  <p>An SME loan-underwriting workflow: Python ratio tools, policy clauses retrieved with their clause ids, a recommended verdict, and a <b>pause until a human decides</b>. Built with LangGraph checkpoints, FastAPI and an MCP tool server.</p>
+  <div class="note" id="modeNote">Loading mode…</div>
+</header>
+
+<div class="steps" aria-label="Workflow steps">
+  <span id="s1">1 · parse statement</span><span id="s2">2 · ratios + red flags</span><span id="s3">3 · retrieve policy</span><span id="s4">4 · recommend</span><span id="s5">5 · human decision</span>
+</div>
+
+<section>
+  <h2>Start a case</h2>
+  <div class="row">
+    <label for="profile">Synthetic company:</label>
+    <select id="profile">
+      <option value="healthy">Healthy</option><option value="illiquid">Illiquid</option>
+      <option value="overleveraged" selected>Over-leveraged</option><option value="declining">Declining revenue</option>
+    </select>
+    <button id="run">Run case</button>
+    <button class="ghost" id="toggleJson">Or paste a statement (JSON)</button>
+  </div>
+  <textarea id="json" rows="8" style="width:100%;margin-top:10px;font-family:var(--mono);font-size:12px" hidden></textarea>
+  <p class="muted" id="err"></p>
+</section>
+
+<div id="result" hidden>
+  <div class="grid">
+    <section><h2>Ratios</h2><table id="ratios"></table></section>
+    <section><h2>Red flags</h2><div id="flags"></div></section>
+  </div>
+  <section><h2>Policy clauses retrieved (cited)</h2><div id="clauses"></div></section>
+  <section>
+    <h2>Recommendation</h2>
+    <p><span id="verdict" class="verdict"></span></p>
+    <p class="muted" id="rationale"></p>
+  </section>
+  <section id="decision">
+    <h2>Your decision (the case is paused until you decide)</h2>
+    <div class="row">
+      <button id="accept">Accept recommendation</button>
+      <select id="override"><option value="">Override to…</option><option>approve</option><option>review</option><option>decline</option></select>
+      <button class="ghost" id="sendBack">Send back</button>
+    </div>
+    <textarea id="notes" rows="2" placeholder="Reviewer notes (optional)" style="width:100%;margin-top:10px"></textarea>
+  </section>
+  <section id="final" hidden><h2>Final status</h2><p><span id="finalVerdict" class="verdict"></span> <span class="muted" id="finalNotes"></span></p></section>
+</div>
+
+<footer>Synthetic data and educational ratio formulas only; not lending advice. <a href="/docs">API docs</a> · <a href="https://github.com/sp-ankitprajapati/wealthpilot">Source on GitHub</a></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);let caseId=null;
+const LABELS={dscr:"DSCR (EBIT / debt service)",current_ratio:"Current ratio",debt_to_equity:"Debt to equity",interest_coverage:"Interest coverage",revenue_growth_pct:"Revenue growth %",altman_z:"Altman Z′",altman_zone:"Altman zone"};
+function step(n){for(let i=1;i<=5;i++)$("s"+i).classList.toggle("on",i<=n)}
+function text(el,t){el.textContent=t??"—"}
+async function call(url,body){const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(typeof j.detail==="string"?j.detail:JSON.stringify(j.detail));return j}
+fetch("/health").then(r=>r.json()).then(h=>{text($("modeNote"),h.mode==="live_llm"?"Live LLM mode: the recommendation comes from a language model. A human still makes every final decision.":"Demo mode: the recommendation comes from a deterministic baseline over the flagged ratios, not a language model, so the demo needs no API key. Every step of the workflow, including the human approval pause, is the real code.")});
+$("toggleJson").onclick=()=>{$("json").hidden=!$("json").hidden;if(!$("json").value)$("json").value=JSON.stringify({company_id:"MY-CO-1",period:"FY2025-Q4",revenue:5000000,prior_period_revenue:5200000,cogs:2900000,operating_expenses:1100000,ebit:1000000,interest_expense:400000,net_income:450000,total_assets:6000000,current_assets:1500000,current_liabilities:1600000,total_liabilities:4500000,shareholder_equity:1500000,retained_earnings:600000,total_debt_service:1100000},null,1)};
+$("run").onclick=async()=>{
+  text($("err"),"");$("run").disabled=true;
+  try{
+    const body=$("json").hidden?{profile:$("profile").value}:{statement:JSON.parse($("json").value)};
+    const c=await call("/api/cases",body);caseId=c.case_id;show(c);
+  }catch(e){text($("err"),"Error: "+e.message)}finally{$("run").disabled=false}
+};
+function show(c){
+  $("result").hidden=false;$("final").hidden=true;$("decision").hidden=false;
+  const t=$("ratios");t.innerHTML="";
+  for(const[k,label]of Object.entries(LABELS)){const tr=t.insertRow();text(tr.insertCell(),label);const td=tr.insertCell();td.className="num";text(td,c.ratios?.[k])}
+  const f=$("flags");f.innerHTML="";
+  if(!c.red_flags?.length){const d=document.createElement("div");d.className="ok";d.textContent="No thresholds breached.";f.append(d)}
+  for(const x of c.red_flags||[]){const d=document.createElement("div");d.className="flag";d.textContent=x;f.append(d)}
+  const cl=$("clauses");cl.innerHTML="";
+  if(!c.policy_findings?.length){cl.textContent="No policy lookup needed: nothing was flagged."}
+  for(const p of c.policy_findings||[]){const d=document.createElement("div");d.className="clause";const b=document.createElement("b");b.textContent=`${p.source} · clause ${p.clause}`;d.append(b,document.createElement("br"),p.text);cl.append(d)}
+  const v=c.recommended_verdict||"review";$("verdict").className="verdict v-"+v;text($("verdict"),v);
+  text($("rationale"),c.rationale||c.recommendation_error||"");step(c.awaiting_human_decision?4:5);
+  $("result").scrollIntoView({behavior:"smooth"});
+}
+async function decide(body){
+  try{const r=await call(`/api/cases/${caseId}/decision`,body);$("decision").hidden=true;$("final").hidden=false;
+  $("finalVerdict").className="verdict v-"+r.final_status;text($("finalVerdict"),r.final_status.replace("_"," "));text($("finalNotes"),r.reviewer_notes||"");step(5)}
+  catch(e){text($("err"),"Error: "+e.message)}
+}
+$("accept").onclick=()=>decide({approved:true,notes:$("notes").value});
+$("override").onchange=e=>{if(e.target.value)decide({approved:true,override_verdict:e.target.value,notes:$("notes").value})};
+$("sendBack").onclick=()=>decide({approved:false,notes:$("notes").value});
+step(0);
+</script>
+</body>
+</html>

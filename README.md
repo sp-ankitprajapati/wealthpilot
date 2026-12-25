@@ -4,7 +4,7 @@ An SME-underwriting prototype using deterministic ratio tools, policy RAG, LangG
 
 ## Verified status
 
-**89 local tests pass.** Checks cover verdict ambiguity, typed recommendations, malformed human decisions, changed statements, injected derived state, nonfinite financial values, JSON-safe zero denominators, negative book equity and policy-index isolation. CI runs the suite without provider credentials or model downloads.
+**96 local tests pass.** Checks cover verdict ambiguity, typed recommendations, malformed human decisions, changed statements, injected derived state, nonfinite financial values, JSON-safe zero denominators, negative book equity and policy-index isolation. CI runs the suite without provider credentials or model downloads.
 
 Tests use controlled models/embeddings to verify orchestration. They do not measure live LLM underwriting quality, real population fairness or deployment suitability. A reproducible three-process import measurement is saved in the [startup benchmark](results/startup_benchmark.json), with median 2.14 s on the checked Windows environment. Fresh-process import timing is different from OS cold-cache or request latency.
 
@@ -21,6 +21,26 @@ python -m wealthpilot.offline_demo
 ```
 
 The offline demo uses real deterministic ratios and bundled policy text, controlled lexical retrieval, and a fixed review recommendation. It pauses for human approval, then explicitly sends the demonstration case back. Its output labels that no live LLM quality was measured. No keys or downloaded embedding weights are needed.
+
+## Web demo and API
+
+A FastAPI app (`wealthpilot.api`) serves a one-page demo and a JSON API over the same case graph:
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET /` | Demo page: pick a synthetic company or paste a statement, see ratios, red flags, cited policy clauses and the recommendation, then accept, override or send back |
+| `POST /api/cases` | `{"profile": "healthy"}` or `{"statement": {...}}` runs the case until it pauses for the human |
+| `POST /api/cases/{id}/decision` | `{"approved": true, "notes": "...", "override_verdict": "review"}` resumes it to a final status |
+| `GET /health`, `GET /docs` | Status and mode; interactive OpenAPI docs |
+
+```bash
+python -m pip install -e ".[web]"
+uvicorn wealthpilot.api:app --reload    # http://127.0.0.1:8000
+```
+
+With no model configured, the recommendation comes from a **deterministic baseline** (decline when DSCR is below 1.0 or the Altman score is in the distress zone, review on any other flag, approve on none), so the public demo needs no API key and costs nothing per request. Every response says which mode produced it. Set `WEALTHPILOT_PROVIDER` and the matching key to use a live LLM. Paused cases are held in memory, so they last only while the server is warm.
+
+**Deployment.** `deploy/Dockerfile` builds an AWS Lambda container image; Mangum adapts Lambda function-URL events to FastAPI. The `Deploy web demo to AWS Lambda` workflow builds the image, pushes it to Amazon ECR (keeping the last three images), creates or updates the function (1 GB, 30 s) and a public function URL in `ap-south-1`, then checks `/health`. It needs the repository secrets `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`; without them it skips.
 
 ## Case workflow
 
@@ -74,5 +94,6 @@ MCP 2.x exposes calculate_ratios, detect_red_flags and retrieve_policy through b
 | eval_harness.py / tracing.py | Evaluation and structured node logs |
 | mcp_server.py | Three reusable tools |
 | offline_demo.py | Workflow demonstration without provider credentials |
+| api.py / static/index.html / lambda_handler.py | Web API, demo page and Lambda entry point |
 
 See the [verification record](results/verification.json) and [startup benchmark](results/startup_benchmark.json). Model judgment, policy retrieval relevance, proxy fairness and legal applicability still need independent live evaluation. No production-readiness claim is made.

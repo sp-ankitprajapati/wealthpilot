@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wealthpilot"
-version = "0.2.0"
+version = "0.3.0"
 description = "An AI agent for SME loan underwriting and credit research"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -23,13 +23,14 @@ gemini = ["langchain-google-genai", "google-genai"]
 claude = ["langchain-anthropic", "anthropic"]
 grok = ["langchain-xai"]
 local-embeddings = ["langchain-huggingface", "sentence-transformers"]
-dev = ["pytest>=8,<10"]
+web = ["fastapi>=0.115,<1", "mangum>=0.19,<1", "uvicorn>=0.30,<1"]
+dev = ["pytest>=8,<10", "httpx>=0.27,<1", "fastapi>=0.115,<1", "mangum>=0.19,<1"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-wealthpilot = ["data/*.json"]
+wealthpilot = ["data/*.json", "static/*.html"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src", "tests"]
